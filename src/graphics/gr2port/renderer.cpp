@@ -551,6 +551,8 @@ bool Thread::Make(bool first) {
         if (slot.mapped == nullptr) {
             return false;
         }
+        // A slot starts as zeros, whatever its memory held before (GrowSlots).
+        std::memset(slot.mapped, 0, slot.size);
     }
     const GamePatches::Picture picture = GamePatches::ChosenPicture();
     first_extent = vk::Extent2D{picture.width, picture.height};
@@ -1140,6 +1142,11 @@ void Thread::GrowSlots() {
             no_memory(fmt::format("a slot of {} MB", SceneRing::SlotBytes(room) >> 20), room);
             return;
         }
+        // A grown slot starts as zeros, as the first slots do: its memory may be what an earlier
+        // buffer left, a packet laid out for less room among it, and not the fresh pages the first
+        // slots got at the start. On Intel's Windows driver 32.0.101.9175 (Arc B390) the device
+        // is lost within a few frames of a slot growing into such memory.
+        std::memset(grown.mapped, 0, grown.size);
         if (!SceneRing::Replace(slot, {grown.mapped, grown.address, room})) {
             // The draw thread took the slot first; a later take grows it.
             memory->Destroy(grown);
